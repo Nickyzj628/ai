@@ -111,13 +111,9 @@ export default defineConfig({
 
 效果：只import`runAgent`时产物约3.9KB，只import`getWeather`时约1.1KB，没用到的函数都不在产物里
 
-> 本项目依赖`@nickyzj2023/utils`（内部用undici）。它不在你的`dependencies`里时会被一并打进产物，体积会涨约2MB；介意的话把它也加进自己项目的依赖，它就会保持外置
-
 #### 基于vite的前端项目
 
 生产构建走Rollup，`build.rollupOptions.treeshake`默认开启，所以`vite.config.ts`不用为它做任何事，正常import即可
-
-> 本项目通过`@nickyzj2023/utils`用到`undici`和Node内置模块，浏览器端直接跑不通。前端项目建议只复用它的类型，真实请求放到自己的后端转发
 
 ### 在终端里使用
 
