@@ -40,9 +40,8 @@
 	},
 	"scripts": {
 		"build": "tsdown && node scripts/check-dist.mjs",
-		"check": "biome check --diagnostic-level=error --write src/",
 		"typecheck": "tsc --noEmit",
-		"prepublishOnly": "pnpm run check && pnpm run typecheck && pnpm run build"
+		"prepublishOnly": "pnpm run typecheck && pnpm run build"
 	},
 	"author": "nickyzj2023",
 	"license": "ISC",
@@ -53,7 +52,6 @@
 		"access": "public"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.5.15",
 		"@types/node": "^26.6.4",
 		"tsdown": "^0.22.14",
 		"typescript": "^7.0.2"

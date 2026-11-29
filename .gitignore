@@ -5,4 +5,3 @@ pnpm-workspace.yaml
 pnpm-lock.yaml
 .env
 test.ts
-.reasonix
