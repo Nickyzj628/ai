@@ -7,19 +7,9 @@ import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const DIST = resolve(dirname(fileURLToPath(import.meta.url)), "../dist");
-
-/** 库入口（消费方 import 时可能加载的起点） */
-const ENTRIES = [
-	"index.mjs",
-	"agent.mjs",
-	"llm.mjs",
-	"tools/index.mjs",
-	"tools/get-time.mjs",
-	"tools/get-weather.mjs",
-	"tools/mcp.mjs",
-	"utils/compact/index.mjs",
-];
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DIST = resolve(ROOT, "dist");
+const pkg = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"));
 
 /** 被禁止进入库模块图的相对产物路径 */
 const FORBIDDEN_FILES = [/^cli\.mjs$/, /^interfaces\//];
@@ -32,8 +22,43 @@ const FORBIDDEN_SPECIFIERS = [
 	"node:child_process",
 ];
 
+// 注意：产物是压缩过的单行代码，不能要求import出现在行首/文件开头，否则只会匹配到第一条
 const IMPORT_RE =
-	/(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g;
+	/\b(?:import|export)\b[^'"`;]*?\bfrom\s*['"`]([^'"`]+)['"`]|\bimport\s*['"`]([^'"`]+)['"`]|\bimport\(\s*['"`]([^'"`]+)['"`]\s*\)/g;
+
+/** 收集exports/bin里声明的产物文件（只取以.mjs结尾的，如./package.json会跳过） */
+const collectMjs = (value, out = []) => {
+	if (typeof value === "string") {
+		if (value.endsWith(".mjs")) {
+			out.push(relative(DIST, resolve(ROOT, value)).replaceAll("\\", "/"));
+		}
+		return out;
+	}
+	if (value && typeof value === "object") {
+		for (const child of Object.values(value)) {
+			collectMjs(child, out);
+		}
+	}
+	return out;
+};
+
+/** 收集exports里声明的类型产物，用于确认dist没有漏掉.d.mts */
+const collectTypes = (value, out = []) => {
+	if (typeof value === "string") {
+		if (value.endsWith(".d.mts")) {
+			out.push(relative(DIST, resolve(ROOT, value)).replaceAll("\\", "/"));
+		}
+		return out;
+	}
+	if (value && typeof value === "object") {
+		for (const child of Object.values(value)) {
+			collectTypes(child, out);
+		}
+	}
+	return out;
+};
+
+const errors = [];
 
 /** 静态解析一个产物文件的依赖（相对路径 + 外部裸模块） */
 const parseImports = (file) => {
@@ -41,8 +66,44 @@ const parseImports = (file) => {
 	return [...source.matchAll(IMPORT_RE)].map((m) => m[1] ?? m[2] ?? m[3]);
 };
 
+const exportedFiles = [...new Set(collectMjs(pkg.exports))];
+const binFiles = [...new Set(collectMjs(pkg.bin))];
+
+// 1. exports/bin 指向的产物必须真的存在，否则用户import时才会炸
+for (const file of [...exportedFiles, ...binFiles]) {
+	try {
+		readFileSync(resolve(DIST, file));
+	} catch {
+		errors.push(`exports/bin指向的产物不存在：dist/${file}`);
+	}
+}
+
+// 2. exports里声明的类型产物也必须存在，否则消费方TS解析失败
+for (const file of collectTypes(pkg.exports)) {
+	try {
+		readFileSync(resolve(DIST, file));
+	} catch {
+		errors.push(`exports声明的类型产物不存在：dist/${file}`);
+	}
+}
+
+// 3. CLI产物必须带shebang，否则Linux/macOS全局安装后`ai`无法直接执行
+const cliFile = binFiles[0];
+if (cliFile) {
+	try {
+		const shebang = readFileSync(resolve(DIST, cliFile), "utf8").split("\n")[0];
+		if (!shebang?.startsWith("#!")) {
+			errors.push(`bin产物缺少shebang：dist/${cliFile}`);
+		}
+	} catch {
+		// 文件不存在已在第1步报告过
+	}
+}
+
+// 4. 遍历所有exports入口的模块图，确认没有混入CLI/TUI
+//    注意：bin指向的cli.mjs不在这里排除，若它也出现在exports里，说明库用户能import到CLI，同样要拦下
 const visited = new Set();
-const queue = [...ENTRIES];
+const queue = [...exportedFiles];
 /** 外部依赖 → 引用它的产物文件 */
 const externals = new Map();
 
@@ -73,8 +134,6 @@ while (queue.length > 0) {
 		externals.set(spec, owners);
 	}
 }
-
-const errors = [];
 
 for (const file of visited) {
 	if (FORBIDDEN_FILES.some((re) => re.test(file))) {

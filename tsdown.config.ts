@@ -2,14 +2,9 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
 	entry: [
-		// 库入口（barrel，便于一次性引入）
+		// 库唯一入口（MCP单独一个子路径，避免MCP SDK跟着库用户一起加载）
 		"src/index.ts",
-		// 细分入口：让消费方只取所需模块，避免把compact/内置工具一起加载
-		"src/agent.ts",
-		"src/llm.ts",
-		"src/tools/index.ts",
 		"src/tools/mcp.ts",
-		"src/utils/compact/index.ts",
 		// CLI 入口（独立产物，任何库入口都不会引用它）
 		"src/cli.ts",
 	],

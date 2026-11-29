@@ -24,17 +24,18 @@ pnpm add @nickyzj2023/ai
 ### 在项目里使用
 
 ```typescript
-import { defineModel, runAgent } from "@nickyzj2023/ai";
-// 内置工具已从主入口拆出，按需引入
-import { getTime, getWeather } from "@nickyzj2023/ai/tools";
-// MCP体积较大（200kb），有需要时单独引入
+// Agent循环、内置工具、compact等辅助方法都可以从入口引入
+// 没用到的模块会在构建时摇掉，配置见下一节
+import {
+  defineModel,
+  defineTool,
+  getTime,
+  getWeather,
+  runAgent,
+  type Message,
+} from "@nickyzj2023/ai";
+// 只有MCP要单独引入，因为它会额外引入200kb的MCP SDK
 import { loadMCPTools } from "@nickyzj2023/ai/mcp";
-
-// 也可以按需引入，只加载真正用到的模块（不会带上CLI/TUI或compact等无关代码）
-// import { runAgent } from "@nickyzj2023/ai/agent";
-// import { stream, nonStream } from "@nickyzj2023/ai/llm";
-// import { compact } from "@nickyzj2023/ai/compact";
-// import { getWeather } from "@nickyzj2023/ai/tools/get-weather";
 
 const model = defineModel({
   baseUrl: "https://api.deepseek.com/v1",
@@ -47,20 +48,20 @@ const tools = [
   getWeather,
   getTime,
   // MCP工具
-  ..(await loadMCPTools({
+  ...(await loadMCPTools({
     exa: {
-			type: "streamable_http",
-			url: "https://mcp.exa.ai/mcp",
-			headers: {
-				"x-api-key": "xxxxx",
-			},
-		}
+      type: "streamable_http",
+      url: "https://mcp.exa.ai/mcp",
+      headers: {
+        "x-api-key": "xxxxx",
+      },
+    },
   })),
   // 自定义工具
   defineTool("square", "把一个数字平方", { num: {type: "number", description: "一个数字"} }, ({ num }) => num ** 2),
 ];
 
-const messages = [{ role: "user", content: "查询上海天气" }];
+const messages: Message[] = [{ role: "user", content: "查询上海天气" }];
 
 // Agent层的用法（推荐）
 // 流式传输，思考/回复内容会逐token输出，工具调用会收集完模型的调用请求后一次性执行完
@@ -83,6 +84,40 @@ const result = await nonStream(model, messages, tools);
 console.log(result.content, result.usage);
 
 ```
+
+### 让打包器摇掉没用到的模块
+
+#### 基于tsdown的后端项目
+
+tsdown默认把`dependencies`外置，那样`@nickyzj2023/ai`根本不会进打包流程，也就没有摇树
+
+需要显式把它打进产物：
+
+```ts
+// tsdown.config.ts
+import { defineConfig } from "tsdown";
+
+export default defineConfig({
+  entry: ["src/index.ts"],
+  format: ["esm"],
+  platform: "node",
+  deps: {
+    // 始终把本项目打进产物
+    // 旧版tsdown里这个字段叫`noExternal`
+    alwaysBundle: [/^@nickyzj2023\/ai(\/|$)/],
+  },
+});
+```
+
+效果：只import`runAgent`时产物约3.9KB，只import`getWeather`时约1.1KB，没用到的函数都不在产物里
+
+> 本项目依赖`@nickyzj2023/utils`（内部用undici）。它不在你的`dependencies`里时会被一并打进产物，体积会涨约2MB；介意的话把它也加进自己项目的依赖，它就会保持外置
+
+#### 基于vite的前端项目
+
+生产构建走Rollup，`build.rollupOptions.treeshake`默认开启，所以`vite.config.ts`不用为它做任何事，正常import即可
+
+> 本项目通过`@nickyzj2023/utils`用到`undici`和Node内置模块，浏览器端直接跑不通。前端项目建议只复用它的类型，真实请求放到自己的后端转发
 
 ### 在终端里使用
 

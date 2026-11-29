@@ -10,22 +10,6 @@
 			"types": "./dist/index.d.mts",
 			"import": "./dist/index.mjs"
 		},
-		"./agent": {
-			"types": "./dist/agent.d.mts",
-			"import": "./dist/agent.mjs"
-		},
-		"./llm": {
-			"types": "./dist/llm.d.mts",
-			"import": "./dist/llm.mjs"
-		},
-		"./compact": {
-			"types": "./dist/utils/compact/index.d.mts",
-			"import": "./dist/utils/compact/index.mjs"
-		},
-		"./tools": {
-			"types": "./dist/tools/index.d.mts",
-			"import": "./dist/tools/index.mjs"
-		},
 		"./mcp": {
 			"types": "./dist/tools/mcp.d.mts",
 			"import": "./dist/tools/mcp.mjs"
@@ -52,14 +36,14 @@
 		"access": "public"
 	},
 	"devDependencies": {
-		"@types/node": "^26.6.4",
-		"tsdown": "^0.22.14",
+		"@types/node": "^26.6.11",
+		"tsdown": "^0.23.7",
 		"typescript": "^7.0.2"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.32.0",
-		"@nickyzj2023/utils": "^1.0.95",
-		"@wterm/markdown": "^0.5.4"
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"@nickyzj2023/utils": "^1.0.96",
+		"@wterm/markdown": "^0.6.1"
 	},
 	"sideEffects": [
 		"./dist/cli.mjs",
